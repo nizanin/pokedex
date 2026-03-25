@@ -14,8 +14,8 @@ type cliCommand struct {
 }
 
 type config struct {
-	Next     string
-	Previous string
+	Next     *string
+	Previous *string
 }
 
 type LocationArea struct {
@@ -25,16 +25,16 @@ type LocationArea struct {
 
 type LocationAreaResponse struct {
 	Count    int            `json:"count"`
-	Next     string         `json:"next"`
-	Previous string         `json:"previous"`
+	Next     *string        `json:"next"`
+	Previous *string        `json:"previous"`
 	Results  []LocationArea `json:"results"`
 }
 
 var commands = map[string]cliCommand{}
 
 var cfg = &config{
-	Next:     "",
-	Previous: "",
+	Next:     nil,
+	Previous: nil,
 }
 
 func init() {
@@ -80,9 +80,11 @@ func commandHelp(conf *config) error {
 }
 
 func commandMap(cfg *config) error {
-	url := cfg.Next
-	if url == "" {
+	var url string
+	if cfg.Next == nil {
 		url = "https://pokeapi.co/api/v2/location-area/?limit=20"
+	} else {
+		url = *cfg.Next
 	}
 	res, err := http.Get(url)
 	if err != nil {
@@ -105,10 +107,12 @@ func commandMap(cfg *config) error {
 }
 
 func commandMapB(cfg *config) error {
-	url := cfg.Previous
-	if url == "" {
+	var url string
+	if cfg.Previous == nil {
 		fmt.Println("you're on the first page")
 		return nil
+	} else {
+		url = *cfg.Previous
 	}
 	res, err := http.Get(url)
 	if err != nil {
