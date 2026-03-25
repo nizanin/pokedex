@@ -1,7 +1,33 @@
 package main
 
-import "fmt"
+import (
+	"bufio"
+	"fmt"
+	"os"
+)
 
 func main() {
-	fmt.Println("Hello, World!")
+	scanner := bufio.NewScanner(os.Stdin)
+
+	for {
+		fmt.Print("Pokedex > ")
+		if scanner.Scan() {
+			inputPrompt := scanner.Text()
+			cleanPrompt := cleanInput(inputPrompt)
+			if len(cleanPrompt) > 0 {
+				if value, ok := commands[cleanPrompt[0]]; ok {
+					err := value.callback()
+					if err != nil {
+						fmt.Print(err)
+					}
+				} else {
+					fmt.Println("Unknown command.")
+				}
+			} else {
+				fmt.Println("No command entered.")
+			}
+		} else {
+			break
+		}
+	}
 }
