@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"strings"
 )
 
@@ -65,6 +66,35 @@ func printExplore(body []byte, areaName string) error {
 
 	for _, enc := range data.PokemonEncounters {
 		fmt.Println(" -", enc.Pokemon.Name)
+	}
+
+	return nil
+}
+
+type Pokemon struct {
+	Name           string `json:"name"`
+	BaseExperience int    `json:"base_experience"`
+}
+
+func tryCatch(cfg *config, body []byte) error {
+	var p Pokemon
+
+	if err := json.Unmarshal(body, &p); err != nil {
+		return err
+	}
+
+	chance := 100 - p.BaseExperience
+	if chance < 10 {
+		chance = 10 // minimalna szansa
+	}
+
+	roll := rand.Intn(100)
+
+	if roll < chance {
+		fmt.Printf("%s was caught!\n", p.Name)
+		cfg.Pokedex[p.Name] = p
+	} else {
+		fmt.Printf("%s escaped!\n", p.Name)
 	}
 
 	return nil

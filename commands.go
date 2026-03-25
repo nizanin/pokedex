@@ -20,18 +20,7 @@ type config struct {
 	Next     *string
 	Previous *string
 	Cache    *pokecache.Cache
-}
-
-type LocationArea struct {
-	Name string `json:"name"`
-	URL  string `json:"url"`
-}
-
-type LocationAreaResponse struct {
-	Count    int            `json:"count"`
-	Next     *string        `json:"next"`
-	Previous *string        `json:"previous"`
-	Results  []LocationArea `json:"results"`
+	Pokedex  map[string]Pokemon
 }
 
 var commands = map[string]cliCommand{}
@@ -40,6 +29,7 @@ var cfg = &config{
 	Next:     nil,
 	Previous: nil,
 	Cache:    pokecache.NewCache(5 * time.Second),
+	Pokedex:  make(map[string]Pokemon),
 }
 
 func init() {
@@ -68,6 +58,11 @@ func init() {
 			name:        "explore",
 			description: "Explore a location area",
 			callback:    commandExplore,
+		},
+		"catch": {
+			name:        "catch",
+			description: "Catch a pokemon",
+			callback:    commandCatch,
 		},
 	}
 }
@@ -148,14 +143,6 @@ func commandMapB(cfg *config, args []string) error {
 	return printLocations(data, cfg)
 }
 
-type LocationAreaDetail struct {
-	PokemonEncounters []struct {
-		Pokemon struct {
-			Name string `json:"name"`
-		} `json:"pokemon"`
-	} `json:"pokemon_encounters"`
-}
-
 func commandExplore(cfg *config, args []string) error {
 	if len(args) == 0 {
 		fmt.Println("Podaj nazwę obszaru")
@@ -184,4 +171,36 @@ func commandExplore(cfg *config, args []string) error {
 	cfg.Cache.Add(url, body)
 
 	return printExplore(body, areaName)
+}
+
+func commandCatch(cfg *config, args []string) error {
+	if len(args) == 0 {
+		fmt.Println("Podaj nazwę obszaru")
+		return nil
+	}
+
+	pokemonName := args[0]
+	url := "https://pokeapi.co/api/v2/pokemon/" + pokemonName
+
+	fmt.Printf("Throwing a Pokeball at %s...\n", pokemonName)
+
+	if data, ok := cfg.Cache.Get(url); ok {
+		fmt.Println("Using cache...")
+		return tryCatch(cfg, data)
+	}
+
+	res, err := http.Get(url)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
+		return err
+	}
+
+	cfg.Cache.Add(url, data)
+
+	return tryCatch(cfg, data)
 }
