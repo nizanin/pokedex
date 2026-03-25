@@ -3,8 +3,12 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
+	"time"
+
+	"github.com/nizanin/pokedex/internal/pokecache"
 )
 
 type cliCommand struct {
@@ -16,6 +20,7 @@ type cliCommand struct {
 type config struct {
 	Next     *string
 	Previous *string
+	Cache    *pokecache.Cache
 }
 
 type LocationArea struct {
@@ -35,6 +40,7 @@ var commands = map[string]cliCommand{}
 var cfg = &config{
 	Next:     nil,
 	Previous: nil,
+	Cache:    pokecache.NewCache(5 * time.Second),
 }
 
 func init() {
@@ -70,7 +76,7 @@ func commandExit(conf *config) error {
 
 func commandHelp(conf *config) error {
 	fmt.Println("Welcome to the Pokedex!")
-	fmt.Println("Usage: \n")
+	fmt.Print("Usage: \n\n")
 
 	for _, cmd := range commands {
 		fmt.Printf("%s: %s\n", cmd.name, cmd.description)
@@ -86,13 +92,27 @@ func commandMap(cfg *config) error {
 	} else {
 		url = *cfg.Next
 	}
+
+	if data, ok := cfg.Cache.Get(url); ok {
+		fmt.Println("Using cache...")
+		return printLocations(data, cfg)
+	}
+
 	res, err := http.Get(url)
 	if err != nil {
 		return err
 	}
+	defer res.Body.Close()
+
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return err
+	}
+
+	cfg.Cache.Add(url, body)
 
 	var data LocationAreaResponse
-	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
+	if err := json.Unmarshal(body, &data); err != nil {
 		return err
 	}
 
@@ -114,10 +134,24 @@ func commandMapB(cfg *config) error {
 	} else {
 		url = *cfg.Previous
 	}
+
+	if data, ok := cfg.Cache.Get(url); ok {
+		fmt.Println("Using cache...")
+		return printLocations(data, cfg)
+	}
+
 	res, err := http.Get(url)
 	if err != nil {
 		return err
 	}
+	defer res.Body.Close()
+
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return err
+	}
+
+	cfg.Cache.Add(url, body)
 
 	var data LocationAreaResponse
 	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
