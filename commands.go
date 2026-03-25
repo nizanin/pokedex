@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,7 +13,7 @@ import (
 type cliCommand struct {
 	name        string
 	description string
-	callback    func(conf *config) error
+	callback    func(*config, []string) error
 }
 
 type config struct {
@@ -65,16 +64,21 @@ func init() {
 			description: "Displays the names of previous 20 location areas in the Pokemon world",
 			callback:    commandMapB,
 		},
+		"explore": {
+			name:        "explore",
+			description: "Explore a location area",
+			callback:    commandExplore,
+		},
 	}
 }
 
-func commandExit(conf *config) error {
+func commandExit(conf *config, args []string) error {
 	fmt.Println("Closing the Pokedex... Goodbye!")
 	os.Exit(0)
 	return nil
 }
 
-func commandHelp(conf *config) error {
+func commandHelp(conf *config, args []string) error {
 	fmt.Println("Welcome to the Pokedex!")
 	fmt.Print("Usage: \n\n")
 
@@ -85,7 +89,7 @@ func commandHelp(conf *config) error {
 	return nil
 }
 
-func commandMap(cfg *config) error {
+func commandMap(cfg *config, args []string) error {
 	var url string
 	if cfg.Next == nil {
 		url = "https://pokeapi.co/api/v2/location-area/?limit=20"
@@ -104,29 +108,17 @@ func commandMap(cfg *config) error {
 	}
 	defer res.Body.Close()
 
-	body, err := io.ReadAll(res.Body)
+	data, err := io.ReadAll(res.Body)
 	if err != nil {
 		return err
 	}
 
-	cfg.Cache.Add(url, body)
+	cfg.Cache.Add(url, data)
 
-	var data LocationAreaResponse
-	if err := json.Unmarshal(body, &data); err != nil {
-		return err
-	}
-
-	for _, area := range data.Results {
-		fmt.Println(area.Name)
-	}
-
-	cfg.Next = data.Next
-	cfg.Previous = data.Previous
-
-	return nil
+	return printLocations(data, cfg)
 }
 
-func commandMapB(cfg *config) error {
+func commandMapB(cfg *config, args []string) error {
 	var url string
 	if cfg.Previous == nil {
 		fmt.Println("you're on the first page")
@@ -146,6 +138,44 @@ func commandMapB(cfg *config) error {
 	}
 	defer res.Body.Close()
 
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
+		return err
+	}
+
+	cfg.Cache.Add(url, data)
+
+	return printLocations(data, cfg)
+}
+
+type LocationAreaDetail struct {
+	PokemonEncounters []struct {
+		Pokemon struct {
+			Name string `json:"name"`
+		} `json:"pokemon"`
+	} `json:"pokemon_encounters"`
+}
+
+func commandExplore(cfg *config, args []string) error {
+	if len(args) == 0 {
+		fmt.Println("Podaj nazwę obszaru")
+		return nil
+	}
+
+	areaName := args[0]
+	url := "https://pokeapi.co/api/v2/location-area/" + areaName
+
+	if data, ok := cfg.Cache.Get(url); ok {
+		fmt.Println("Using cache...")
+		return printExplore(data, areaName)
+	}
+
+	res, err := http.Get(url)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
 		return err
@@ -153,17 +183,5 @@ func commandMapB(cfg *config) error {
 
 	cfg.Cache.Add(url, body)
 
-	var data LocationAreaResponse
-	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
-		return err
-	}
-
-	for _, area := range data.Results {
-		fmt.Println(area.Name)
-	}
-
-	cfg.Next = data.Next
-	cfg.Previous = data.Previous
-
-	return nil
+	return printExplore(body, areaName)
 }

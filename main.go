@@ -16,7 +16,7 @@ func main() {
 			cleanPrompt := cleanInput(inputPrompt)
 			if len(cleanPrompt) > 0 {
 				if value, ok := commands[cleanPrompt[0]]; ok {
-					err := value.callback(cfg)
+					err := value.callback(cfg, cleanPrompt[1:])
 					if err != nil {
 						fmt.Print(err)
 					}
